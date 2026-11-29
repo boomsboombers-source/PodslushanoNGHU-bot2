@@ -15,7 +15,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from config import (
     CHANNEL_ID, LOG_CHAT_ID, ADMIN_IDS, MODERATOR_IDS,
-    SCHEDULE_FILE, SCHEDULE2_FILE, DELAYED_FILE, DATA_DIR, get_theme
+    SCHEDULE_FILE, SCHEDULE2_FILE, DELAYED_FILE, DATA_DIR, BASE_DIR, get_theme
 )
 from services.storage import (
     cached_users, active_replies, mark_replies_dirty, save_user, save_username,
@@ -293,15 +293,28 @@ async def tools_clear_replies(callback: CallbackQuery):
 @admin_router.callback_query(F.data == "tools_update_schedule")
 async def tools_update_schedule(callback: CallbackQuery, state: FSMContext):
     if callback.from_user.id not in ADMIN_IDS and callback.from_user.id not in MODERATOR_IDS: return
-    cancel_kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="❌ Отмена")]], resize_keyboard=True)
+    cancel_kb = ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="🚫 Нет расписания")],
+            [KeyboardButton(text="❌ Отмена")]
+        ],
+        resize_keyboard=True
+    )
     await callback.message.answer("📸 Пришлите фотографию <b>расписания репетиций</b> (без подписи):", parse_mode=ParseMode.HTML, reply_markup=cancel_kb)
     await state.set_state(ToolsStates.waiting_for_schedule)
     await callback.answer()
 
+
 @admin_router.callback_query(F.data == "tools_update_changes")
 async def tools_update_changes(callback: CallbackQuery, state: FSMContext):
     if callback.from_user.id not in ADMIN_IDS and callback.from_user.id not in MODERATOR_IDS: return
-    cancel_kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="❌ Отмена")]], resize_keyboard=True)
+    cancel_kb = ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="🚫 Нет замен")],
+            [KeyboardButton(text="❌ Отмена")]
+        ],
+        resize_keyboard=True
+    )
     await callback.message.answer("📸 Пришлите фотографию <b>замен</b> (без подписи):", parse_mode=ParseMode.HTML, reply_markup=cancel_kb)
     await state.set_state(ToolsStates.waiting_for_changes)
     await callback.answer()
@@ -334,10 +347,54 @@ async def save_changes_photo(message: Message, state: FSMContext):
 @admin_router.message(ToolsStates.waiting_for_changes)
 async def catch_wrong_input(message: Message, state: FSMContext):
     E = get_theme()
+    current_state = await state.get_state()
+
+    # Отмена
     if message.text and message.text.strip() == "❌ Отмена":
         await state.clear()
         await message.answer(f"{E['cancel']} Действие отменено.", parse_mode=ParseMode.HTML, reply_markup=get_main_keyboard(message.from_user.id, mode=get_user_mode(message.from_user.id)))
         return
+
+    # Нет расписания
+    if message.text and message.text.strip() == "🚫 Нет расписания" and current_state == ToolsStates.waiting_for_schedule.state:
+        img_path = os.path.join(BASE_DIR, "pictures", "no_schedule.png")
+        if not os.path.exists(img_path):
+            await message.answer("❌ Файл-заглушка <code>no_schedule.png</code> не найден.", parse_mode=ParseMode.HTML)
+            return
+        try:
+            from aiogram.types import FSInputFile
+            photo = FSInputFile(img_path)
+            sent = await message.answer_photo(photo=photo)
+            file_id = sent.photo[-1].file_id
+            with open(SCHEDULE_FILE, "w", encoding="utf-8") as f:
+                f.write(file_id)
+            await message.answer("✅ Расписание обновлено: нет расписания.", reply_markup=get_main_keyboard(message.from_user.id, mode=get_user_mode(message.from_user.id)))
+        except Exception as e:
+            await message.answer(f"❌ Ошибка: {e}", reply_markup=get_main_keyboard(message.from_user.id, mode=get_user_mode(message.from_user.id)))
+        finally:
+            await state.clear()
+        return
+
+    # Нет замен
+    if message.text and message.text.strip() == "🚫 Нет замен" and current_state == ToolsStates.waiting_for_changes.state:
+        img_path = os.path.join(BASE_DIR, "pictures", "no_changes.png")
+        if not os.path.exists(img_path):
+            await message.answer("❌ Файл-заглушка <code>no_changes.png</code> не найден.", parse_mode=ParseMode.HTML)
+            return
+        try:
+            from aiogram.types import FSInputFile
+            photo = FSInputFile(img_path)
+            sent = await message.answer_photo(photo=photo)
+            file_id = sent.photo[-1].file_id
+            with open(SCHEDULE2_FILE, "w", encoding="utf-8") as f:
+                f.write(file_id)
+            await message.answer("✅ Замены обновлены: нет замен.", reply_markup=get_main_keyboard(message.from_user.id, mode=get_user_mode(message.from_user.id)))
+        except Exception as e:
+            await message.answer(f"❌ Ошибка: {e}", reply_markup=get_main_keyboard(message.from_user.id, mode=get_user_mode(message.from_user.id)))
+        finally:
+            await state.clear()
+        return
+
     await message.answer("⚠️ Ожидается фотография (или нажмите «❌ Отмена»).", reply_markup=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="❌ Отмена")]], resize_keyboard=True))
 
 # ==============================================================================
