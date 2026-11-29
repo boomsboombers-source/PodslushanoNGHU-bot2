@@ -16,6 +16,7 @@ from services.storage import (
 from services.scheduler import delayed_poster, cleanup_muted, cleanup_expired_replies
 from services.database import init_db, close_db
 from services import plugin_registry
+from plugins.film_game import film_daily_loop
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -116,7 +117,8 @@ async def main():
         asyncio.create_task(cleanup_muted()),
         asyncio.create_task(_birthday_loop()),
         asyncio.create_task(check_events_loop(bot)),
-        asyncio.create_task(cleanup_expired_replies(bot)), # <-- НОВАЯ ЗАДАЧА
+        asyncio.create_task(cleanup_expired_replies(bot)),
+        asyncio.create_task(film_daily_loop(bot)),
     ]
 
     try:
