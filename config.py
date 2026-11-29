@@ -20,7 +20,7 @@ if not BOT_TOKEN:
         "в панели Bothost (или в .env)."
     )
 
-CHANNEL_ID = -1002304148771
+CHANNEL_ID = -1002264446353
 LOG_CHAT_ID = -1004306176378
 
 ADMIN_IDS = [1088467220, 1690346204] # <-- ID АДМИНОВ
@@ -65,6 +65,7 @@ def get_current_theme() -> str:
     if (m == 4 and d >= 30) or (m == 5 and d <= 2): return "may_day"
     if m in (6, 7, 8): return "summer"
     if (m == 8 and d == 31) or (m == 9 and d <= 2): return "knowledge_day"
+    if m == 9 and d == 3: return "september_3"
     if (m == 10 and d >= 28) or (m == 11 and d == 1): return "halloween"
     return "default"
 
@@ -120,6 +121,18 @@ THEMES = {
         "greeting": "Хэллоуин! Берегись призраков и нечисти!",
         "sent_text": "🕸 Твоя анонимка улетела в канал... Надеемся, она не слишком страшная!",
         "reply_text": "🦇 Твой ответ опубликован. Не пугай людей!"
+    },
+    "september_3": {
+    "hi": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "calendar": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "doc": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "ok": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "cancel": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "fire": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "star": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji>",
+    "greeting": "Я календарь перевернул и снова 3 сентября",
+    "sent_text": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji> Сообщение отправлено в канал анонимно. И снова 3 сентября!",
+    "reply_text": "<tg-emoji emoji-id='5251613768751797772'>🗓</tg-emoji> Твой ответ опубликован в канале! И снова 3 сентября!"
     },
     "default": {
         "hi": '<tg-emoji emoji-id="5413694143601842851">👋</tg-emoji>',
