@@ -20,7 +20,7 @@ if not BOT_TOKEN:
         "в панели Bothost (или в .env)."
     )
 
-CHANNEL_ID = -1002264446353
+CHANNEL_ID = -1002304148771
 LOG_CHAT_ID = -1004306176378
 
 ADMIN_IDS = [1088467220, 1690346204] # <-- ID АДМИНОВ
