@@ -85,8 +85,6 @@ load_santa()
 def _parse_datetime(dt_str: str):
     """Парсит 'ДД.ММ ЧЧ:ММ' в timestamp (НСК)."""
     try:
-        dt = datetime.strptime(f"{dt_str}.{datetime.now(NSK).year}", "%d.%m.%H:%M.%Y") if False else None
-        # Более надёжно:
         parts = dt_str.split()
         if len(parts) != 2:
             return None
@@ -155,6 +153,7 @@ async def santa_start(message: Message):
         "4. <b>Тайна:</b> твой подопечный не узнает, что Санта — это ты, пока ты сам не решишь раскрыться!\n\n"
         "💰 <b>О подарках:</b>\n"
         "Пожалуйста, не делайте подарки слишком дорогими или слишком дешёвыми. Мы здесь не для того, чтобы соревноваться в бюджетах, а чтобы подарить друг другу немного новогоднего тепла. Маленький приятный сюрприз — то, что нужно! 🎄\n\n"
+        "⚠️ <b>Для участия нужен юзернейм в Telegram.</b> Если его нет — установите в настройках профиля.\n\n"
         f"⏳ <b>Приём заявок открыт до {deadline_str}.</b>{gift_line}\n\n"
         "⚠️ <i>Участвуй только если действительно готов сделать приятно другому человеку. Это не соревнование, а игра на атмосферу!</i>\n\n"
         "Жми кнопку ниже 👇"
@@ -171,11 +170,45 @@ async def santa_start(message: Message):
         await message.answer(f"❌ Ошибка публикации: {e}")
 
 
+@router.message(F.text.lower() == "!санта_напоминание", F.from_user.id.in_(ADMIN_IDS))
+async def santa_reminder(message: Message):
+    if not santa_data.get("active"):
+        await message.answer("⚠️ Сначала запустите игру (!санта_старт).")
+        return
+
+    deadline = santa_data.get("deadline")
+    deadline_str = "до [дата]"
+    if deadline:
+        deadline_str = f"до {datetime.fromtimestamp(deadline, NSK).strftime('%d.%m в %H:%M')}"
+
+    text = (
+        "🎅 <b>Напоминание: Тайный Санта уже скоро!</b>\n\n"
+        f"Приём заявок открыт {deadline_str}. Если ещё не участвуешь — самое время присоединиться!\n\n"
+        "🎁 Обменяйся новогодним настроением с другими участниками. Жми кнопку ниже 👇"
+    )
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎁 Участвовать", callback_data="santa_join", style="success")]
+    ])
+
+    try:
+        await message.bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML, reply_markup=kb)
+        await message.answer("✅ Напоминание опубликовано.")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
+
+
 @router.callback_query(F.data == "santa_join")
 async def santa_join(callback: CallbackQuery):
     if not santa_data.get("active"):
         await callback.answer("❌ Приём заявок уже завершён.", show_alert=True)
         return
+
+    if not callback.from_user.username:
+        return await callback.answer(
+            "❌ Для участия нужен юзернейм в Telegram. Установите его в настройках профиля и попробуйте снова.",
+            show_alert=True
+        )
 
     uid = str(callback.from_user.id)
     if uid in santa_data["participants"]:
