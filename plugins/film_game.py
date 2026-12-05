@@ -154,7 +154,7 @@ async def _publish_start(bot):
         "🏆 <b>Вот фильмы, которые будут в конкурсе (25 штук):</b>\n"
         f"{_films_list_text()}\n\n"
         "⏳ <b>Приём заявок открыт до 17 декабря 23:59.</b> Успей присоединиться!\n\n"
-        "⚠️ <i>Участвуй только если готов играть все 15 дней. Если передумаешь — напиши боту <code>!фильм_выход</code>.</i>\n\n"
+        "⚠️ <i>Для участия нужен юзернейм в Telegram. Если его нет — установите в настройках профиля.</i>\n\n"
         "Жми кнопку ниже, чтобы участвовать 👇"
     )
     await bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML, reply_markup=_start_kb())
@@ -201,6 +201,13 @@ async def film_reminder(message: Message):
 async def film_join(callback: CallbackQuery):
     if not game.get("active"):
         return await callback.answer("❌ Конкурс не активен.", show_alert=True)
+
+    if not callback.from_user.username:
+        return await callback.answer(
+            "❌ Для участия нужен юзернейм в Telegram. Установите его в настройках профиля и попробуйте снова.",
+            show_alert=True
+        )
+
     uid = str(callback.from_user.id)
     if uid in game["participants"]:
         return await callback.answer("✅ Ты уже участвуешь.", show_alert=True)
@@ -386,56 +393,3 @@ async def _publish_results(bot):
         await bot.send_message(CHANNEL_ID, "\n".join(lines), parse_mode=ParseMode.HTML)
     except Exception as e:
         logging.error(f"Ошибка публикации итогов: {e}")
-
-"""
-# ==============================================================================
-# ================= ТЕСТОВЫЕ КОМАНДЫ ===========================================
-# ==============================================================================
-
-@router.message(F.text.lower() == "!фильм_тест", F.from_user.id.in_(ADMIN_IDS))
-async def film_test(message: Message):
-    game["active"] = True
-    game["test_mode"] = True
-    game["participants"] = {}
-    game["results_published"] = False
-    await save_game()
-    try:
-        await _publish_start(message.bot)
-        await message.answer("🧪 Тестовый конкурс запущен. Жми кнопку «Участвовать» в канале, потом `!фильм_тест_день`.")
-    except Exception as e:
-        await message.answer(f"❌ Ошибка: {e}")
-
-
-@router.message(F.text.lower() == "!фильм_тест_день", F.from_user.id.in_(ADMIN_IDS))
-async def film_test_day(message: Message):
-    if not game.get("test_mode"):
-        await message.answer("⚠️ Тестовый режим не активен (!фильм_тест).")
-        return
-    if not game.get("participants"):
-        await message.answer("⚠️ Нет участников. Нажмите кнопку в канале.")
-        return
-    for uid, p in list(game["participants"].items()):
-        await _send_daily_riddle(message.bot, uid, p)
-        await asyncio.sleep(0.1)
-    await save_game()
-    await message.answer("🧪 Загадки разосланы.")
-
-
-@router.message(F.text.lower() == "!фильм_тест_итоги", F.from_user.id.in_(ADMIN_IDS))
-async def film_test_results(message: Message):
-    if not game.get("test_mode"):
-        await message.answer("⚠️ Тестовый режим не активен.")
-        return
-    await _publish_results(message.bot)
-    await message.answer("🧪 Итоги опубликованы.")
-
-
-@router.message(F.text.lower() == "!фильм_тест_сброс", F.from_user.id.in_(ADMIN_IDS))
-async def film_test_reset(message: Message):
-    game["active"] = False
-    game["test_mode"] = False
-    game["participants"] = {}
-    game["results_published"] = False
-    await save_game()
-    await message.answer("🧪 Тестовый конкурс сброшен.")
-"""
