@@ -164,9 +164,11 @@ async def admin_menu_handler(callback: CallbackQuery, state: FSMContext):
         else:
             text = "🔌 <b>Подключённые плагины:</b>\n\n"
             for i, p in enumerate(plugins, 1):
-                text += f"<b>{i}. {esc(p.get('name', 'Без названия'))}</b>\n"
+                icon = p.get("icon", "🔌")
+                text += f"<b>{i}. {icon} {esc(p.get('name', 'Без названия'))}</b>\n"
                 desc = p.get("description", "")
-                if desc: text += f"<i>{esc(desc)}</i>\n"
+                if desc:
+                    text += f"<i>{esc(desc)}</i>\n"
                 cmds = p.get("commands", [])
                 if cmds:
                     for cmd, cmd_desc in cmds:
