@@ -17,7 +17,7 @@ from aiogram import Router, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.enums import ParseMode
 
-from config import CHANNEL_ID, ADMIN_IDS, DATA_DIR
+from config import CHANNEL_ID, ADMIN_IDS, MODERATOR_IDS, DATA_DIR
 
 PLUGIN_INFO = {
     "name": "Угадай фильм",
@@ -27,13 +27,16 @@ PLUGIN_INFO = {
         ("!фильм_старт", "запустить конкурс (админ)"),
         ("!фильм_напоминание", "напомнить о конкурсе в канале (админ)"),
         ("!фильм_топ", "таблица лидеров (после конкурса — всем, до — админ)"),
+        ("!фильм_участники", "список участников (админ, модер)"),
         ("!фильм_выход", "выйти из конкурса (участник)"),
 #        ("!фильм_тест", "тестовый запуск (админ)"),
 #        ("!фильм_тест_день", "тест: следующий день (админ)"),
 #       ("!фильм_тест_итоги", "тест: опубликовать итоги (админ)"),
 #        ("!фильм_тест_сброс", "тест: сброс (админ)"),
     ],
-    "commands_moder": [],
+    "commands_moder": [
+        ("!фильм_участники", "список участников (админ, модер)"),
+    ],
 }
 
 router = Router(name="film_game")
@@ -78,7 +81,7 @@ FILMS_BY_ID = {f["id"]: f for f in FILMS}
 game = {
     "active": False,
     "test_mode": False,
-    "participants": {},  # user_id: {name, username, score, guessed:[], last_played, active_film, active_options}
+    "participants": {},
 }
 file_lock = asyncio.Lock()
 
@@ -243,7 +246,6 @@ async def film_top(message: Message):
     if not game.get("active") and not game.get("participants"):
         await message.answer("ℹ️ Конкурс ещё не запускался.")
         return
-    # До 2 января — только админ
     now = datetime.now(NSK)
     is_admin = message.from_user.id in ADMIN_IDS
     results_open = now.date() >= RESULTS_DATE
@@ -260,6 +262,21 @@ async def film_top(message: Message):
     for i, (uid, p) in enumerate(sorted_p, 1):
         name = f"@{p['username']}" if p.get("username") else p.get("name", uid)
         lines.append(f"{i}. {name} — <b>{p.get('score', 0)}</b>")
+    await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+@router.message(F.text.lower() == "!фильм_участники", F.from_user.id.in_(ADMIN_IDS + MODERATOR_IDS))
+async def film_participants(message: Message):
+    participants = game.get("participants", {})
+    if not participants:
+        await message.answer("ℹ️ Пока никто не участвует.")
+        return
+
+    lines = [f"🎬 <b>Участники конкурса фильмов ({len(participants)}):</b>"]
+    for i, (uid, p) in enumerate(participants.items(), 1):
+        uname = f"@{p['username']}" if p.get("username") else "без юзернейма"
+        score = p.get("score", 0)
+        lines.append(f"{i}. {p.get('name', uid)} ({uname}) — <b>{score}</b> очков")
     await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
 
 
@@ -354,7 +371,6 @@ async def film_daily_loop(bot):
                 today_str = now.strftime("%Y-%m-%d")
                 today_date = now.date()
 
-                # Старт: 18.12 – 01.01, рассылка в 08:00
                 if START_DATE <= today_date <= END_DATE:
                     if now.hour == 8 and now.minute < 5:
                         for uid, p in list(game["participants"].items()):
@@ -363,7 +379,6 @@ async def film_daily_loop(bot):
                                 await asyncio.sleep(0.1)
                         await save_game()
 
-                # Итоги: 2 января в 08:00
                 elif today_date == RESULTS_DATE and now.hour == 8 and now.minute < 5:
                     if not game.get("results_published"):
                         await _publish_results(bot)
