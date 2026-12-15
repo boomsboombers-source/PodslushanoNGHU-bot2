@@ -26,6 +26,7 @@ PLUGIN_INFO = {
     "commands": [
         ("!фильм_старт", "запустить конкурс (админ)"),
         ("!фильм_напоминание", "напомнить о конкурсе в канале (админ)"),
+        ("!фильм_кнопка ID_СООБЩЕНИЯ", "добавить кнопку «Участвовать» к сообщению в канале (админ)"),
         ("!фильм_топ", "таблица лидеров (после конкурса — всем, до — админ)"),
         ("!фильм_участники", "список участников (админ, модер)"),
         ("!фильм_выход", "выйти из конкурса (участник)"),
@@ -198,6 +199,24 @@ async def film_reminder(message: Message):
         await message.answer("✅ Напоминание опубликовано.")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
+
+
+@router.message(F.text.lower().startswith("!фильм_кнопка"), F.from_user.id.in_(ADMIN_IDS))
+async def film_add_button(message: Message):
+    body = message.text[len("!фильм_кнопка"):].strip()
+    if not body.isdigit():
+        await message.answer("❌ Формат: <code>!фильм_кнопка ID_СООБЩЕНИЯ</code>", parse_mode=ParseMode.HTML)
+        return
+    msg_id = int(body)
+    try:
+        await message.bot.edit_message_reply_markup(
+            chat_id=CHANNEL_ID,
+            message_id=msg_id,
+            reply_markup=_start_kb()
+        )
+        await message.answer(f"✅ Кнопка добавлена к сообщению {msg_id} в канале.")
+    except Exception as e:
+        await message.answer(f"❌ Не удалось: {e}")
 
 
 @router.callback_query(F.data == "film_join")
