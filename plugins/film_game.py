@@ -154,7 +154,7 @@ async def _publish_start(bot):
         "• За каждый правильный ответ вы получаете <b>1 очко</b>.\n"
         "• Один фильм нельзя угадать дважды (если угадали — он больше не выпадет).\n"
         "• Если не ответили до следующего утра — попытка сгорает.\n\n"
-        "📅 <b>Сроки:</b> конкурс идёт 15 дней и завершится <b>1 января</b> (последняя загадка). Итоги и список лидеров будут опубликованы <b>2 января</b>.\n\n"
+        "📅 <b>Сроки:</b> конкурс идёт 16 дней и завершится <b>1 января</b> (последняя загадка). Итоги и список лидеров будут опубликованы <b>2 января</b>.\n\n"
         "🏆 <b>Вот фильмы, которые будут в конкурсе (25 штук):</b>\n"
         f"{_films_list_text()}\n\n"
         "⏳ <b>Приём заявок открыт до 16 декабря 23:59.</b> Успей присоединиться!\n\n"
@@ -276,11 +276,15 @@ async def film_top(message: Message):
     if not participants:
         await message.answer("ℹ️ Нет участников.")
         return
+
+    max_score = max(p.get("score", 0) for p in participants.values())
     sorted_p = sorted(participants.items(), key=lambda x: x[1].get("score", 0), reverse=True)[:10]
+
     lines = ["🏆 <b>Топ-10 лидеров конкурса фильмов:</b>\n"]
     for i, (uid, p) in enumerate(sorted_p, 1):
         name = f"@{p['username']}" if p.get("username") else p.get("name", uid)
-        lines.append(f"{i}. {name} — <b>{p.get('score', 0)}</b>")
+        mark = " 🥇" if p.get("score", 0) == max_score and max_score > 0 else ""
+        lines.append(f"{i}. {name} — <b>{p.get('score', 0)}</b>{mark}")
     await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
 
 
@@ -324,21 +328,16 @@ async def film_answer(callback: CallbackQuery):
         return await callback.answer("❌ Ошибка.", show_alert=True)
 
     chosen_id = options[opt_idx]
-    correct_film = FILMS_BY_ID[film_id]
 
     if chosen_id == film_id:
         p["score"] = p.get("score", 0) + 1
         if film_id not in p["guessed"]:
             p["guessed"].append(film_id)
-        await callback.message.edit_text(
-            f"✅ <b>Верно!</b> Это «{correct_film['title']}». +1 очко.",
-            parse_mode=ParseMode.HTML
-        )
-    else:
-        await callback.message.edit_text(
-            f"❌ <b>Не угадал.</b> Это был фильм «{correct_film['title']}».",
-            parse_mode=ParseMode.HTML
-        )
+
+    await callback.message.edit_text(
+        "✅ <b>Ответ принят!</b> Результат узнаешь после завершения конкурса.",
+        parse_mode=ParseMode.HTML
+    )
     p["active_film"] = None
     p["active_options"] = []
     await save_game()
@@ -417,11 +416,21 @@ async def _publish_results(bot):
     for i, (uid, p) in enumerate(sorted_p, 1):
         name = f"@{p['username']}" if p.get("username") else p.get("name", uid)
         lines.append(f"{i}. {name} — <b>{p.get('score', 0)}</b> фильмов")
-    if sorted_p:
-        winner = sorted_p[0][1]
-        winner_name = f"@{winner['username']}" if winner.get("username") else winner.get("name")
-        lines.append(f"\n🥇 <b>Победитель:</b> {winner_name} ({winner.get('score', 0)} фильмов).")
+
+    if participants:
+        max_score = max(p.get("score", 0) for p in participants.values())
+        winners = [p for p in participants.values() if p.get("score", 0) == max_score]
+        if len(winners) == 1:
+            w = winners[0]
+            wname = f"@{w['username']}" if w.get("username") else w.get("name")
+            lines.append(f"\n🥇 <b>Победитель:</b> {wname} ({max_score} фильмов).")
+        else:
+            lines.append(f"\n🥇 <b>Победители ({max_score} фильмов):</b>")
+            for w in winners:
+                wname = f"@{w['username']}" if w.get("username") else w.get("name")
+                lines.append(f"• {wname}")
         lines.append("Приз от администрации! 🎁")
+
     lines.append("\n🎄 <i>Спасибо за игру! С Новым годом!</i>")
     try:
         await bot.send_message(CHANNEL_ID, "\n".join(lines), parse_mode=ParseMode.HTML)
