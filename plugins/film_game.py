@@ -27,6 +27,7 @@ PLUGIN_INFO = {
         ("!фильм_старт", "запустить конкурс (админ)"),
         ("!фильм_напоминание", "напомнить о конкурсе в канале (админ)"),
         ("!фильм_кнопка ID_СООБЩЕНИЯ", "добавить кнопку «Участвовать» к сообщению в канале (админ)"),
+        ("!фильм_хард", "включить усложнённый режим и анонсировать (админ)"),
         ("!фильм_топ", "таблица лидеров (после конкурса — всем, до — админ)"),
         ("!фильм_участники", "список участников (админ, модер)"),
         ("!фильм_выход", "выйти из конкурса (участник)"),
@@ -82,6 +83,7 @@ FILMS_BY_ID = {f["id"]: f for f in FILMS}
 game = {
     "active": False,
     "test_mode": False,
+    "hard_mode": False,
     "participants": {},
 }
 file_lock = asyncio.Lock()
@@ -132,7 +134,10 @@ def _pick_film_for_user(uid: str):
     correct_id = random.choice(available)
     others = [f["id"] for f in FILMS if f["id"] != correct_id]
     random.shuffle(others)
-    options = [correct_id] + others[:3]
+
+    n_others = 4 if game.get("hard_mode") else 3
+
+    options = [correct_id] + others[:n_others]
     random.shuffle(options)
     return correct_id, options
 
@@ -175,6 +180,7 @@ async def film_start(message: Message):
         return
     game["active"] = True
     game["test_mode"] = False
+    game["hard_mode"] = False
     game["participants"] = {}
     await save_game()
     try:
@@ -217,6 +223,32 @@ async def film_add_button(message: Message):
         await message.answer(f"✅ Кнопка добавлена к сообщению {msg_id} в канале.")
     except Exception as e:
         await message.answer(f"❌ Не удалось: {e}")
+
+
+@router.message(F.text.lower() == "!фильм_хард", F.from_user.id.in_(ADMIN_IDS))
+async def film_hard_announce(message: Message):
+    if not game.get("active"):
+        await message.answer("⚠️ Сначала запустите конкурс (!фильм_старт).")
+        return
+
+    game["hard_mode"] = True
+    await save_game()
+
+    text = (
+        "🔥 <b>Внимание! Конкурс «Угадай новогодний фильм» становится сложнее!</b>\n\n"
+        "Мы включаем <b>усложнённый режим</b> до самого финала:\n"
+        "• Теперь у загадки будет <b>5 вариантов ответа</b> вместо 4.\n"
+        "• За <b>неправильный ответ</b> снимается <b>1 очко</b> (но счёт не уйдёт ниже нуля).\n\n"
+        "⚠️ <b>Раньше при ошибке очки сохранялись</b> — теперь за неверный ответ придётся поплатиться.\n\n"
+        "Так что думайте внимательнее! Удачи — и пусть победит самый внимательный 🎄\n\n"
+        "Жми кнопку ниже, если ещё не участвуешь 👇"
+    )
+
+    try:
+        await message.bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML, reply_markup=_start_kb())
+        await message.answer("✅ Усложнённый режим включён, анонс опубликован.")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка: {e}")
 
 
 @router.callback_query(F.data == "film_join")
@@ -333,6 +365,9 @@ async def film_answer(callback: CallbackQuery):
         p["score"] = p.get("score", 0) + 1
         if film_id not in p["guessed"]:
             p["guessed"].append(film_id)
+    else:
+        if game.get("hard_mode"):
+            p["score"] = max(0, p.get("score", 0) - 1)
 
     await callback.message.edit_text(
         "✅ <b>Ответ принят!</b> Результат узнаешь после завершения конкурса.",
@@ -368,10 +403,12 @@ async def _send_daily_riddle(bot, uid: str, p: dict):
         kb_rows.append([InlineKeyboardButton(text=title, callback_data=f"film_ans_{film_id}_{idx}")])
     kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
+    hard_note = "\n\n🔥 <b>Усложнённый режим:</b> 5 вариантов, за ошибку −1 очко." if game.get("hard_mode") else ""
+
     text = (
         f"🎬 <b>Загадка дня!</b>\n\n"
         f"{film['emoji']}\n\n"
-        f"Какой фильм зашифрован? Выбери вариант:"
+        f"Какой фильм зашифрован? Выбери вариант:{hard_note}"
     )
     try:
         await bot.send_message(int(uid), text, parse_mode=ParseMode.HTML, reply_markup=kb)
