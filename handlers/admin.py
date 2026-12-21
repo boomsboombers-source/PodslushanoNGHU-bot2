@@ -450,9 +450,13 @@ async def admin_message(message: Message):
         await message.answer("❌ Текст сообщения пуст.")
         return
     async with active_replies_lock:
-        reply_to = active_replies.pop(message.from_user.id, None)
-    if reply_to is not None:
+        raw_reply = active_replies.pop(message.from_user.id, None)
+    if raw_reply is not None:
         mark_replies_dirty()
+    if isinstance(raw_reply, dict):
+        reply_to = raw_reply.get("msg_id")
+    else:
+        reply_to = raw_reply
     
     admin_text = f"<b>⚠️ Сообщение от админа:</b>\n\n{esc(clean_text)}"
     
@@ -836,9 +840,13 @@ async def moderator_message(message: Message):
         await message.answer("❌ Текст сообщения пуст.")
         return
     async with active_replies_lock:
-        reply_to = active_replies.pop(message.from_user.id, None)
-    if reply_to is not None:
+        raw_reply = active_replies.pop(message.from_user.id, None)
+    if raw_reply is not None:
         mark_replies_dirty()
+    if isinstance(raw_reply, dict):
+        reply_to = raw_reply.get("msg_id")
+    else:
+        reply_to = raw_reply
     
     moder_text = f"<b>🛡 Сообщение от модератора:</b>\n\n{esc(clean_text)}"
     
