@@ -4,7 +4,11 @@ import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from aiogram import Router, F
-from aiogram.types import Message, FSInputFile, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import (
+    Message, FSInputFile, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
+    ReplyKeyboardMarkup, KeyboardButton,
+    ChatMemberMember, ChatMemberAdministrator, ChatMemberOwner, ChatMemberRestricted
+)
 from aiogram.filters import CommandStart
 from aiogram.enums import ParseMode, ContentType
 from config import CHANNEL_ID, LOG_CHAT_ID, WELCOME_IMAGE, SCHEDULE_FILE, SCHEDULE2_FILE, ADMIN_IDS, MODERATOR_IDS, STAFF_IDS, get_theme
@@ -47,6 +51,15 @@ def get_main_keyboard(user_id: int = None, mode: str = "default"):
     elif mode == "moder" and user_id in STAFF_IDS:
         rows.insert(0, [KeyboardButton(text="🛡 Модер-панель")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True, input_field_placeholder="Напиши сообщение для канала...")
+
+async def is_channel_member(bot, user_id: int) -> bool:
+    """Проверяет, подписан ли пользователь на канал."""
+    try:
+        member = await bot.get_chat_member(chat_id=CHANNEL_ID, user_id=user_id)
+        return isinstance(member, (ChatMemberMember, ChatMemberAdministrator, ChatMemberOwner, ChatMemberRestricted))
+    except Exception as e:
+        logging.warning(f"Не удалось проверить подписку {user_id}: {e}")
+        return False
 
 async def get_signed_signature(user) -> str:
     username = await get_username_by_id_db(user.id)
@@ -286,6 +299,16 @@ async def handle_all_messages(message: Message):
         minutes = mute_remaining // 60
         await message.answer(f"⛔ Вы временно не можете отправлять сообщения. Осталось: <b>{minutes} мин.</b>", parse_mode=ParseMode.HTML)
         return
+
+    # Проверка подписки на канал (админов и модеров не проверяем)
+    if user.id not in STAFF_IDS:
+        if not await is_channel_member(message.bot, user.id):
+            await message.answer(
+                "❌ <b>Чтобы отправить сообщение, нужно быть подписчиком канала.</b>\n\n"
+                "Для вступления в канал напишите @KosTrikal.",
+                parse_mode=ParseMode.HTML
+            )
+            return
 
     async with active_replies_lock:
         reply_data = active_replies.pop(user.id, None)
