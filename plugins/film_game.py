@@ -28,6 +28,7 @@ PLUGIN_INFO = {
         ("!фильм_напоминание", "напомнить о конкурсе в канале (админ)"),
         ("!фильм_кнопка ID_СООБЩЕНИЯ", "добавить кнопку «Участвовать» к сообщению в канале (админ)"),
         ("!фильм_хард", "включить усложнённый режим и анонсировать (админ)"),
+        ("!фильм_повтор UID FILM_ID", "отправить участнику повторную загадку (админ)"),
         ("!фильм_топ", "таблица лидеров (после конкурса — всем, до — админ)"),
         ("!фильм_участники", "список участников (админ, модер)"),
         ("!фильм_выход", "выйти из конкурса (участник)"),
@@ -249,6 +250,55 @@ async def film_hard_announce(message: Message):
         await message.answer("✅ Усложнённый режим включён, анонс опубликован.")
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
+
+
+@router.message(F.text.lower().startswith("!фильм_повтор"), F.from_user.id.in_(ADMIN_IDS))
+async def film_repeat(message: Message):
+    body = message.text[len("!фильм_повтор"):].strip()
+    parts = body.split()
+    if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+        await message.answer("❌ Формат: <code>!фильм_повтор UID FILM_ID</code>", parse_mode=ParseMode.HTML)
+        return
+    uid, film_id = parts[0], int(parts[1])
+    p = game["participants"].get(uid)
+    if not p:
+        await message.answer("❌ Участник не найден.")
+        return
+    if film_id not in FILMS_BY_ID:
+        await message.answer("❌ Фильм с таким ID не найден.")
+        return
+
+    correct_id = film_id
+    others = [f["id"] for f in FILMS if f["id"] != correct_id]
+    random.shuffle(others)
+
+    n_others = 4 if game.get("hard_mode") else 3
+    options = [correct_id] + others[:n_others]
+    random.shuffle(options)
+
+    p["active_film"] = correct_id
+    p["active_options"] = options
+    await save_game()
+
+    film = FILMS_BY_ID[correct_id]
+    kb_rows = []
+    for idx, opt_film_id in enumerate(options):
+        title = FILMS_BY_ID[opt_film_id]["title"]
+        kb_rows.append([InlineKeyboardButton(text=title, callback_data=f"film_ans_{correct_id}_{idx}")])
+    kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
+
+    hard_note = "\n\n🔥 <b>Усложнённый режим:</b> 5 вариантов, за ошибку −1 очко." if game.get("hard_mode") else ""
+
+    text = (
+        f"🎬 <b>Загадка дня!</b>\n\n"
+        f"{film['emoji']}\n\n"
+        f"Какой фильм зашифрован? Выбери вариант:{hard_note}"
+    )
+    try:
+        await message.bot.send_message(int(uid), text, parse_mode=ParseMode.HTML, reply_markup=kb)
+        await message.answer(f"✅ Повторная загадка отправлена {uid} (фильм {film_id}).")
+    except Exception as e:
+        await message.answer(f"❌ Не удалось отправить: {e}")
 
 
 @router.callback_query(F.data == "film_join")
